@@ -1,0 +1,3 @@
+[submodule "nse-mcp"]
+	path = nse-mcp
+	url = https://github.com/manitgupta/nse-mcp.git
