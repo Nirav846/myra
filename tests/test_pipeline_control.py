@@ -823,19 +823,29 @@ def _http_client(control, monkeypatch):
 class TestRunEndpoint:
     def test_concurrent_run_attempts_are_rejected_with_409(self, control, monkeypatch):
         client = _http_client(control, monkeypatch)
+        headers = {"X-Myra-Auth": "test-secret"}
         gate = threading.Event()
         monkeypatch.setattr(
             PIPELINE_TASKS["etf_sync"], "_run", lambda tr: gate.wait(timeout=5)
         )
         assert (
-            client.post("/api/pipeline/run", json={"task": "etf_sync"}).status_code
+            client.post(
+                "/api/pipeline/run", json={"task": "etf_sync"}, headers=headers
+            ).status_code
             == 200
         )
         assert _wait(lambda: control.is_busy())
 
-        assert client.post("/api/pipeline/run", json={"task": "all"}).status_code == 409
         assert (
-            client.post("/api/pipeline/run", json={"task": "etf_sync"}).status_code
+            client.post(
+                "/api/pipeline/run", json={"task": "all"}, headers=headers
+            ).status_code
+            == 409
+        )
+        assert (
+            client.post(
+                "/api/pipeline/run", json={"task": "etf_sync"}, headers=headers
+            ).status_code
             == 409
         )
 
@@ -844,30 +854,40 @@ class TestRunEndpoint:
 
     def test_run_all_returns_the_resolved_task_order(self, control, monkeypatch):
         client = _http_client(control, monkeypatch)
+        headers = {"X-Myra-Auth": "test-secret"}
         for key in PIPELINE_ORDER:
             monkeypatch.setattr(PIPELINE_TASKS[key], "_run", lambda tr: None)
-        body = client.post("/api/pipeline/run", json={"task": "all"}).json()
+        body = client.post(
+            "/api/pipeline/run", json={"task": "all"}, headers=headers
+        ).json()
         assert body["success"] is True
         assert body["tasks"] == PIPELINE_ORDER
         assert _wait(lambda: _idle(control), timeout=8)
 
     def test_run_rejects_unknown_task_with_400(self, control, monkeypatch):
         client = _http_client(control, monkeypatch)
+        headers = {"X-Myra-Auth": "test-secret"}
         assert (
-            client.post("/api/pipeline/run", json={"task": "nope"}).status_code == 400
+            client.post(
+                "/api/pipeline/run", json={"task": "nope"}, headers=headers
+            ).status_code
+            == 400
         )
 
     def test_toggle_schedule_rejects_unknown_task(self, control, monkeypatch):
         client = _http_client(control, monkeypatch)
+        headers = {"X-Myra-Auth": "test-secret"}
         res = client.post(
             "/api/pipeline/toggle-schedule",
             json={"task_key": "not_a_task", "enabled": True},
+            headers=headers,
         )
         assert res.status_code == 400
 
     def test_cancel_endpoint_is_idempotent(self, control, monkeypatch):
         client = _http_client(control, monkeypatch)
-        assert client.post("/api/pipeline/cancel").json() == {
+        headers = {"X-Myra-Auth": "test-secret"}
+        assert client.post("/api/pipeline/cancel", headers=headers).json() == {
             "success": True,
             "cancel_requested": False,
         }
@@ -877,14 +897,15 @@ class TestRunEndpoint:
     ):
         """D7 — force reset must not mark a live operation idle."""
         client = _http_client(control, monkeypatch)
+        headers = {"X-Myra-Auth": "test-secret"}
         gate = threading.Event()
         monkeypatch.setattr(
             PIPELINE_TASKS["etf_sync"], "_run", lambda tr: gate.wait(timeout=5)
         )
-        client.post("/api/pipeline/run", json={"task": "etf_sync"})
+        client.post("/api/pipeline/run", json={"task": "etf_sync"}, headers=headers)
         assert _wait(lambda: control.is_busy())
 
-        refused = client.post("/api/pipeline/force-reset")
+        refused = client.post("/api/pipeline/force-reset", headers=headers)
         assert refused.status_code == 409
         assert "still executing" in refused.json()["detail"]
         assert (
@@ -893,7 +914,9 @@ class TestRunEndpoint:
 
         gate.set()
         assert _wait(lambda: _idle(control), timeout=8)
-        assert client.post("/api/pipeline/force-reset").status_code == 200
+        assert (
+            client.post("/api/pipeline/force-reset", headers=headers).status_code == 200
+        )
 
 
 @pytest.mark.parametrize(
