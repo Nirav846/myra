@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { RefreshCw, Play, CheckCircle, AlertTriangle } from 'lucide-react';
 import { Librarian } from '../lib/Librarian';
-import { API_ROOT } from '../config';
+import { API_ROOT, MYRA_AUTH_HEADERS } from '../config';
 
 interface PipelineStatus {
   fundamentals: string;
@@ -74,6 +74,7 @@ export default function ToolsView({ lib }: { lib: Librarian }) {
     try {
       const res = await fetch(`${API_ROOT}${ENDPOINTS[taskKey]}`, {
         method: 'POST',
+        headers: MYRA_AUTH_HEADERS,
       });
       if (!res.ok) throw new Error('Failed to start task');
       

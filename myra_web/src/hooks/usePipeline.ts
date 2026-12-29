@@ -13,7 +13,7 @@
  * Contract: myra_web/routes/pipeline.py — see src/lib/pipeline.ts.
  */
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { API_BASE } from '../config';
+import { API_BASE, MYRA_AUTH_HEADERS } from '../config';
 import type { PipelineEvent, PipelineStatus, TaskStatus } from '../lib/pipeline';
 
 const POLL_MS = 5000;
@@ -242,7 +242,7 @@ export function usePipeline(): UsePipelineResult {
     try {
       const res = await fetch(`${API_BASE}/pipeline/run`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...MYRA_AUTH_HEADERS, 'Content-Type': 'application/json' },
         body: JSON.stringify({ task, stop_on_fail: stopOnFail }),
       });
       if (!res.ok) {
@@ -263,7 +263,7 @@ export function usePipeline(): UsePipelineResult {
   const cancel = useCallback(async () => {
     setError(null);
     try {
-      await fetch(`${API_BASE}/pipeline/cancel`, { method: 'POST' });
+      await fetch(`${API_BASE}/pipeline/cancel`, { method: 'POST', headers: { ...MYRA_AUTH_HEADERS } });
       await refresh();
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : 'Network error');
@@ -273,7 +273,7 @@ export function usePipeline(): UsePipelineResult {
   const pause = useCallback(async () => {
     setError(null);
     try {
-      await fetch(`${API_BASE}/pipeline/pause`, { method: 'POST' });
+      await fetch(`${API_BASE}/pipeline/pause`, { method: 'POST', headers: { ...MYRA_AUTH_HEADERS } });
       await refresh();
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : 'Network error');
@@ -283,7 +283,7 @@ export function usePipeline(): UsePipelineResult {
   const resume = useCallback(async () => {
     setError(null);
     try {
-      await fetch(`${API_BASE}/pipeline/resume`, { method: 'POST' });
+      await fetch(`${API_BASE}/pipeline/resume`, { method: 'POST', headers: { ...MYRA_AUTH_HEADERS } });
       await refresh();
     } catch (e) {
       if (mounted.current) setError(e instanceof Error ? e.message : 'Network error');

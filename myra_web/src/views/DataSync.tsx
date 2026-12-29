@@ -10,7 +10,7 @@ import { useHealthStatus } from '../hooks/useHealthStatus';
 import { usePipeline } from '../hooks/usePipeline';
 import { describeEvent } from '../lib/pipeline';
 import type { PipelineStatus } from '../lib/pipeline';
-import { API_BASE } from '../config';
+import { API_BASE, MYRA_AUTH_HEADERS } from '../config';
 
 interface DBHealthStatus {
   connected: boolean;
@@ -155,7 +155,7 @@ export default function DataSyncView() {
 
   const toggleSchedulePause = async () => {
     try {
-      const res = await fetch(`${API_BASE}/pipeline/schedule/pause`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/pipeline/schedule/pause`, { method: 'POST', headers: { ...MYRA_AUTH_HEADERS } });
       if (res.ok) {
         const data = await res.json();
         setSchedulePaused(data.paused);
@@ -181,7 +181,7 @@ export default function DataSyncView() {
   // executing — it must never mark a live operation as idle.
   const forceReset = async () => {
     try {
-      const res = await fetch(`${API_BASE}/pipeline/force-reset`, { method: 'POST' });
+      const res = await fetch(`${API_BASE}/pipeline/force-reset`, { method: 'POST', headers: { ...MYRA_AUTH_HEADERS } });
       if (!res.ok) {
         const body = await res.json().catch(() => ({}));
         setLocalError(body.detail ?? 'Force reset refused');
@@ -196,7 +196,7 @@ export default function DataSyncView() {
     try {
       const res = await fetch(`${API_BASE}/pipeline/toggle-schedule`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
+        headers: { ...MYRA_AUTH_HEADERS, 'Content-Type': 'application/json' },
         body: JSON.stringify({ task_key: taskKey, enabled }),
       });
       if (res.ok) {
