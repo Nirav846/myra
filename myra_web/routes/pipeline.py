@@ -35,7 +35,7 @@ import json
 import logging
 import time
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel
 
@@ -44,6 +44,7 @@ from myra_app.pipeline_control import (
     PipelineBusyError,
     control,
 )
+from myra_web.security import verify_myra_auth
 
 logger = logging.getLogger(__name__)
 
@@ -187,7 +188,7 @@ def _sse(payload: dict) -> str:
 
 
 @router.post("/run")
-def run_pipeline(req: RunRequest):
+def run_pipeline(req: RunRequest, _=Depends(verify_myra_auth)):
     """Start one task or the whole pipeline.
 
     409 when a run is already in flight — the check and the start share one lock,
@@ -207,26 +208,26 @@ def run_pipeline(req: RunRequest):
 
 
 @router.post("/cancel")
-def cancel_pipeline():
+def cancel_pipeline(_=Depends(verify_myra_auth)):
     """Request cancellation. The run stays ``cancelling`` until the task exits."""
     return control.cancel()
 
 
 @router.post("/pause")
-def pause_pipeline():
+def pause_pipeline(_=Depends(verify_myra_auth)):
     """Pause a running pipeline (cooperative; takes effect at the next
     checkpoint of a task that honours pause_event — currently enrichment)."""
     return control.pause()
 
 
 @router.post("/resume")
-def resume_pipeline():
+def resume_pipeline(_=Depends(verify_myra_auth)):
     """Resume a paused pipeline."""
     return control.resume()
 
 
 @router.post("/force-reset")
-def force_reset():
+def force_reset(_=Depends(verify_myra_auth)):
     """Clear a stale (non-executing) run state.
 
     Refuses with 409 while a task is genuinely executing, so it can never report
@@ -255,7 +256,7 @@ def get_schedule():
 
 
 @router.post("/toggle-schedule")
-def toggle_schedule(req: ScheduleToggleRequest):
+def toggle_schedule(req: ScheduleToggleRequest, _=Depends(verify_myra_auth)):
     try:
         config = control.set_schedule_config(req.task_key, req.enabled)
     except KeyError as exc:
@@ -269,7 +270,7 @@ def get_schedule_paused():
 
 
 @router.post("/schedule/pause")
-def toggle_schedule_pause():
+def toggle_schedule_pause(_=Depends(verify_myra_auth)):
     return {"paused": control.toggle_schedule_pause(), "success": True}
 
 

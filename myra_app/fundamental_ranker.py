@@ -150,14 +150,14 @@ class FundamentalRanker:
                 try:
                     where = ""
                     if symbols:
-                        sym_list = "', '".join(
-                            [s.split(".")[0].upper() for s in symbols]
-                        )
-                        where = f"WHERE symbol IN ('{sym_list}')"
+                        placeholders = ",".join("?" for _ in symbols)
+                        where = f"WHERE symbol IN ({placeholders})"
 
+                    sql = f"SELECT symbol as Stock, total_funda_score as Funda_Score, grade as Grade FROM fundamental_scores {where} ORDER BY Funda_Score DESC"
                     df = pd.read_sql(
-                        f"SELECT symbol as Stock, total_funda_score as Funda_Score, grade as Grade FROM fundamental_scores {where} ORDER BY Funda_Score DESC",
+                        sql,
                         conn_sq,
+                        params=list(symbols) if symbols else None,
                     )
                     conn_sq.close()
                     if not df.empty:
@@ -166,6 +166,7 @@ class FundamentalRanker:
                     pass
 
         # Fallback: recalculate scores from myra_valuation.db
-        return self._calculate_all_scores_from_duck(symbols).sort_values(
-            "Funda_Score", ascending=False
-        )
+        df = self._calculate_all_scores_from_duck(symbols)
+        if df.empty:
+            return df
+        return df.sort_values("Funda_Score", ascending=False)

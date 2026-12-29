@@ -5,7 +5,7 @@ import sqlite3
 import time as _time
 from datetime import datetime
 
-from fastapi import APIRouter, Request
+from fastapi import APIRouter, Depends, Request
 from fastapi.responses import JSONResponse
 
 from myra_app.constants import DB_DIR
@@ -13,9 +13,14 @@ from myra_app.fundamentals_staleness import canonical_or_legacy, staleness_flags
 from myra_app.librarian_core import LibrarianCore
 from myra_app.ratio_sanitize import sanitize_ratio
 from myra_web.background import _spawn_task
+from myra_web.security import verify_myra_auth
 
 logger = logging.getLogger(__name__)
-router = APIRouter(prefix="/api/portfolio", tags=["portfolio"])
+router = APIRouter(
+    prefix="/api/portfolio",
+    tags=["portfolio"],
+    dependencies=[Depends(verify_myra_auth)],
+)
 
 
 @router.post("/refresh")

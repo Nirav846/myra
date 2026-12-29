@@ -99,7 +99,7 @@ def execute_tool(req: ToolRequest, _=Depends(verify_myra_auth)):
 
 
 @router.post("/sync/fundamentals")
-async def force_fundamentals_sync():
+async def force_fundamentals_sync(_=Depends(verify_myra_auth)):
     """Trigger a full fundamentals sync (Morningstar + NSE) NOW (async)."""
     try:
         tid = _spawn_task("fundamentals_sync", _task_fundamentals_sync)
@@ -115,7 +115,7 @@ async def force_fundamentals_sync():
 
 
 @router.post("/sync/etf")
-async def force_etf_sync():
+async def force_etf_sync(_=Depends(verify_myra_auth)):
     """Trigger ETF blocklist sync NOW (async)."""
     try:
         tid = _spawn_task("etf_sync", _task_etf_sync)
@@ -131,7 +131,7 @@ async def force_etf_sync():
 
 
 @router.post("/sync/index")
-async def force_index_sync():
+async def force_index_sync(_=Depends(verify_myra_auth)):
     """Trigger NIFTY index constituents sync NOW (async)."""
     try:
         tid = _spawn_task("index_sync", _task_index_sync)
@@ -147,7 +147,7 @@ async def force_index_sync():
 
 
 @router.post("/ingest")
-async def force_daily_ingest():
+async def force_daily_ingest(_=Depends(verify_myra_auth)):
     """Trigger daily bhavcopy ingest NOW (async)."""
     try:
         tid = _spawn_task("daily_ingest", _task_daily_ingest, force=True)
@@ -163,7 +163,7 @@ async def force_daily_ingest():
 
 
 @router.post("/db-doctor")
-async def run_db_doctor():
+async def run_db_doctor(_=Depends(verify_myra_auth)):
     """Run DB Doctor health check NOW."""
     try:
         _task_db_doctor()
@@ -181,7 +181,7 @@ portfolio_tools_router = APIRouter(prefix="/api/portfolio", tags=["tools"])
 
 
 @portfolio_tools_router.post("/refresh-industry")
-async def refresh_portfolio_industry():
+async def refresh_portfolio_industry(_=Depends(verify_myra_auth)):
     """Force refresh industry data for all holdings from yfinance."""
     try:
         from myra_app.portfolio_db import get_all_holdings, refresh_industry_cache

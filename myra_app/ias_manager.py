@@ -123,7 +123,7 @@ class IASManager:
                 score = min(score + 1.0, 10.0)  # Cluster bonus
 
             return score, {"net_90d": net_pct, "count": len(rows)}
-        except:
+        except Exception:
             return 4.0, {}
         finally:
             conn.close()
@@ -153,7 +153,7 @@ class IASManager:
                 score = min(score + 2, 10)
 
             return score
-        except:
+        except Exception:
             return 3
 
     def _get_price_structure_score(self, df):
@@ -176,7 +176,7 @@ class IASManager:
                 return 6
 
             return 4
-        except:
+        except Exception:
             return 4
 
     def _get_volume_pattern_score(self, df):
@@ -193,7 +193,7 @@ class IASManager:
             if declining:
                 return 7
             return 5
-        except:
+        except Exception:
             return 3
 
     def _get_compression_score(self, df):
@@ -212,7 +212,7 @@ class IASManager:
             if ratio < 0.85:
                 return 7
             return 4
-        except:
+        except Exception:
             return 4
 
     def _detect_bear_trap(self, df):
@@ -222,7 +222,7 @@ class IASManager:
             if df["Low"].iloc[-1] < low_20d and df["Close"].iloc[-1] > low_20d:
                 return True
             return False
-        except:
+        except Exception:
             return False
 
     def _is_near_resistance(self, df):
@@ -232,7 +232,7 @@ class IASManager:
             if df["Close"].iloc[-1] > (high_20d * 0.98):
                 return True
             return False
-        except:
+        except Exception:
             return False
 
     def sync_sast_incremental(self):
@@ -290,7 +290,7 @@ class IASManager:
                         self.fetcher.sanitize_float(latest.get("promoterHolding")),
                         self.fetcher.sanitize_float(latest.get("pledgedHolding")),
                     )
-                except:
+                except Exception:
                     pass
             return None
 
@@ -330,7 +330,7 @@ class IASManager:
                 if not df.empty:
                     score, tag = self.calculate_ias(s, df)
                     return (s, now, score, tag)
-            except:
+            except Exception:
                 pass
             return None
 
@@ -386,7 +386,7 @@ class IASManager:
                     )
 
             return flags
-        except:
+        except Exception:
             return flags
         finally:
             conn.close()

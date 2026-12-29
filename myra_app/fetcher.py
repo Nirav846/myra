@@ -276,7 +276,7 @@ class SchemaContractEnforcer:
                             if df[c].isna().all()
                             else None
                         )
-                    except:
+                    except Exception:
                         return f"Type mismatch in {c}"
 
                 fallback_errors = [err for c in num_cols if (err := get_col_err(c))]
@@ -563,7 +563,7 @@ class DataFetcher:
                     score += 0.1
 
             return round(score, 2)
-        except:
+        except Exception:
             return 0.0
 
     def is_special_session(self, dt):
@@ -607,7 +607,7 @@ class DataFetcher:
             weights = [i + 1 for i in range(len(scores))]
             weighted_sum = sum(s * w for s, w in zip(scores, weights))
             return round(weighted_sum / sum(weights), 2)
-        except:
+        except Exception:
             return 0.5
 
     def to_snake_case(self, col):
@@ -658,7 +658,7 @@ class DataFetcher:
                     else 0
                 ),
             }
-        except:
+        except Exception:
             return None
 
     def is_stale_fingerprint(self, fp_today, fp_prev):
@@ -686,7 +686,7 @@ class DataFetcher:
             if same_price > 0.9 and same_volume > 0.9:
                 return False, "STALE_DATA_CONFIRMED"
             return True, "OK"
-        except:
+        except Exception:
             return True, "CHECK_FAILED"
 
     def check_sector_coverage(self, df):
@@ -707,7 +707,7 @@ class DataFetcher:
                 if weight > base * 2.5:
                     return False, f"ABNORMAL_SECTOR_SKEW_{sector}"
             return True, "OK"
-        except:
+        except Exception:
             return True, "CHECK_FAILED"
 
     def fetch_bhavcopy_with_retry(self, current_date):
@@ -762,7 +762,7 @@ class DataFetcher:
             if avg_p < 5 or avg_p > 15000:
                 return False, f"ABNORMAL_UNIVERSE_MEAN_{avg_p}"
             return True, "OK"
-        except:
+        except Exception:
             return True, "CHECK_FAILED"
 
     def execute_controlled_response(self, analysis):
@@ -1385,7 +1385,7 @@ class DataFetcher:
                 else "SYMBOL" if "SYMBOL" in df.columns else df.columns[2]
             )
             return df[col].tolist()
-        except:
+        except Exception:
             return []
 
     def fetch_market_status(self):
@@ -1410,7 +1410,7 @@ class DataFetcher:
         try:
             clean = re.sub(r"[^\d.-]", "", str(val).replace(",", ""))
             return float(clean) if clean else 0.0
-        except:
+        except Exception:
             return 0.0
 
     def _normalize_field(self, raw_name):
@@ -1428,7 +1428,7 @@ class DataFetcher:
         clean = re.sub(r"[^\d.]", "", val.replace(",", "").replace("%", ""))
         try:
             return float(clean) if clean else None
-        except:
+        except Exception:
             return None
 
     def fetch_sast_disclosures(self, days=3):
@@ -1513,5 +1513,5 @@ class DataFetcher:
         try:
             t = yf.Ticker(ticker)
             return t.info
-        except:
+        except Exception:
             return {}
