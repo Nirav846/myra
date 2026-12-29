@@ -4,8 +4,8 @@ updates:
   - package-ecosystem: npm
     directory: myra_web
     schedule:
-      interval: daily
-    open-pull-requests-limit: 10
+      interval: monthly
+    open-pull-requests-limit: 3
     reviewers:
       - Nirav846
     labels:
@@ -16,8 +16,9 @@ updates:
         update-types:
           - minor
           - patch
-    allow:
-      - dependency-type: all
+      major:
+        update-types:
+          - major
     # Auto-merge patch/minor security PRs via the scheduled audit job
     # Major-version bumps require manual review
 
@@ -25,8 +26,8 @@ updates:
   - package-ecosystem: pip
     directory: /
     schedule:
-      interval: daily
-    open-pull-requests-limit: 10
+      interval: monthly
+    open-pull-requests-limit: 3
     reviewers:
       - Nirav846
     labels:
@@ -37,5 +38,6 @@ updates:
         update-types:
           - minor
           - patch
-    allow:
-      - dependency-type: all
+      major:
+        update-types:
+          - major
