@@ -41,6 +41,9 @@ import pytest
 # unguarded read raises KeyError and aborts collection for every test in the
 # module. The suite makes no Morningstar call, so the value is never transmitted.
 os.environ.setdefault("MORNINGSTAR_TOKEN", "test-placeholder")
+# myra_web/security.py reads MYRA_API_SECRET at import time and raises
+# RuntimeError when unset. Seed a test-only value before any route imports it.
+os.environ.setdefault("MYRA_API_SECRET", "test-secret")
 
 import myra_app.constants as constants  # noqa: E402
 from myra_app.librarian_core import LibrarianCore  # noqa: E402

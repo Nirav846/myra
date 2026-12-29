@@ -1,8 +1,9 @@
 """
-Tests for the hardened /api/query endpoint.
+Tests for the hardened read-only /api/query endpoint.
 
-Covers: SELECT * rejection, LIMIT enforcement, async offload, response-size guard.
-Uses FastAPI TestClient with auth dependency overridden.
+Covers: read-only SQLite authorizer policy, async offload, response-size guard.
+Uses FastAPI TestClient with auth dependency overridden by default; the
+read-only policy tests exercise real X-Myra-Auth authentication.
 """
 
 import os
@@ -12,15 +13,6 @@ import tempfile
 
 import pytest
 from fastapi.testclient import TestClient
-
-from myra_app.constants import DB_DIR
-from myra_app.librarian_core import LibrarianCore
-
-# ---------------------------------------------------------------------------
-# Path helpers
-# ---------------------------------------------------------------------------
-TECH_DB = os.path.join(DB_DIR, LibrarianCore.DB_MAP["technical"])
-VAL_DB = os.path.join(DB_DIR, LibrarianCore.DB_MAP["valuation"])
 
 # ---------------------------------------------------------------------------
 # Import the app and helpers under test
@@ -61,32 +53,6 @@ class TestSelectStarRejection:
         assert pattern.search("select  * from technical_data")
         assert pattern.search("SELECT\n* FROM technical_data")
         assert not pattern.search("SELECT symbol FROM technical_data")
-
-    @pytest.mark.skipif(not os.path.exists(TECH_DB), reason="tech DB missing")
-    def test_select_star_technical_400(self):
-        resp = client.post(
-            "/api/query",
-            json={
-                "db": "_tech_conn",
-                "query": "SELECT * FROM technical_data",
-                "params": [],
-            },
-        )
-        assert resp.status_code == 400
-        assert "SELECT *" in resp.json()["detail"]
-
-    @pytest.mark.skipif(not os.path.exists(VAL_DB), reason="valuation DB missing")
-    def test_select_star_valuation_400(self):
-        resp = client.post(
-            "/api/query",
-            json={
-                "db": "_val_conn",
-                "query": "SELECT * FROM fundamentals",
-                "params": [],
-            },
-        )
-        assert resp.status_code == 400
-        assert "SELECT *" in resp.json()["detail"]
 
     def test_select_specific_columns_ok(self):
         """SELECT with explicit columns must NOT be rejected."""
@@ -154,25 +120,6 @@ class TestRunQuery:
         finally:
             os.unlink(db_path)
 
-    def test_run_query_commit_on_write(self):
-        """INSERT should be committed and rowcount returned."""
-        with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
-            db_path = f.name
-        try:
-            conn = sqlite3.connect(db_path)
-            conn.execute("CREATE TABLE t (a TEXT)")
-            conn.commit()
-            conn.close()
-
-            rows, rowcount = _run_query(db_path, "INSERT INTO t VALUES ('x')", [])
-            # Verify committed
-            conn2 = sqlite3.connect(db_path)
-            count = conn2.execute("SELECT COUNT(*) FROM t").fetchone()[0]
-            conn2.close()
-            assert count == 1
-        finally:
-            os.unlink(db_path)
-
     def test_run_query_empty_result(self):
         with tempfile.NamedTemporaryFile(suffix=".db", delete=False) as f:
             db_path = f.name
@@ -234,32 +181,92 @@ class TestEndpointIntegration:
         assert resp.status_code == 400
         assert "Unknown database" in resp.json()["detail"]
 
-    def test_select_star_technical_via_endpoint_400(self):
-        resp = client.post(
-            "/api/query",
-            json={
-                "db": "_tech_conn",
-                "query": "SELECT * FROM technical_data",
-                "params": [],
-            },
-        )
-        assert resp.status_code == 400
-        assert "SELECT *" in resp.json()["detail"]
 
-    def test_select_star_lowercase_via_endpoint_400(self):
-        resp = client.post(
+# ===================================================================
+# 5. Read-only safety policy (real auth + SQLite authorizer)
+# ===================================================================
+
+
+AUTH_HEADERS = {"X-Myra-Auth": "test-secret"}
+
+
+@pytest.mark.usefixtures("fixture_db_dir")
+class TestReadOnlySafetyPolicy:
+    """Only read statements survive; writes/DDL/ATTACH/VACUUM/PRAGMA are denied."""
+
+    @pytest.fixture(autouse=True)
+    def _real_auth(self):
+        """Exercise real verify_myra_auth (auth must fire before authorizer)."""
+        from myra_fastapi_server import verify_myra_auth
+
+        app.dependency_overrides.pop(verify_myra_auth, None)
+        yield
+        app.dependency_overrides[verify_myra_auth] = lambda: True
+
+    @staticmethod
+    def _post(query: str, headers=AUTH_HEADERS):
+        return client.post(
             "/api/query",
-            json={
-                "db": "_tech_conn",
-                "query": "select * from technical_data",
-                "params": [],
-            },
+            json={"db": "_tech_conn", "query": query, "params": []},
+            headers=headers,
         )
+
+    def test_select_star_limited_200(self):
+        resp = self._post("SELECT * FROM technical_data LIMIT 1")
+        assert resp.status_code == 200
+        assert len(resp.json()["data"]) <= 1
+
+    def test_delete_rejected_400(self):
+        resp = self._post("DELETE FROM technical_data")
         assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_update_rejected_400(self):
+        resp = self._post("UPDATE technical_data SET close=0")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_insert_rejected_400(self):
+        resp = self._post("INSERT INTO technical_data (symbol) VALUES ('TEST')")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_create_table_rejected_400(self):
+        resp = self._post("CREATE TABLE x (y)")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_attach_rejected_400(self):
+        resp = self._post("ATTACH DATABASE '/tmp/x.db' AS x")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_vacuum_into_rejected_400(self):
+        resp = self._post("VACUUM INTO '/tmp/x.db'")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_comment_bypass_delete_rejected_400(self):
+        resp = self._post("/* */ DELETE FROM technical_data")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_pragma_rejected_400(self):
+        resp = self._post("PRAGMA table_info(technical_data)")
+        assert resp.status_code == 400
+        assert resp.json()["detail"] == "query rejected by safety policy"
+
+    def test_cte_select_200(self):
+        resp = self._post("WITH x AS (SELECT 1) SELECT * FROM x")
+        assert resp.status_code == 200
+
+    def test_delete_without_auth_401(self):
+        resp = self._post("DELETE FROM technical_data", headers=None)
+        assert resp.status_code == 401
 
 
 # ===================================================================
-# 5. Response-size guard
+# 6. Response-size guard
 # ===================================================================
 
 
