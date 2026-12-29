@@ -7,6 +7,7 @@ export default defineConfig(({mode}) => {
   const env = loadEnv(mode, '.', '');
   return {
     root: import.meta.dirname,
+    envDir: path.resolve(import.meta.dirname, '..'),
     plugins: [react(), tailwindcss()],
     resolve: {
       alias: {

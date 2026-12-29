@@ -1,4 +1,4 @@
-import { API_BASE } from '../config';
+import { API_BASE, MYRA_AUTH_HEADERS } from '../config';
 
 export type ConnectionStatus = {
   connected: boolean;
@@ -217,7 +217,7 @@ export class Librarian {
       try {
         const res = await fetch(`${this.apiUrl}/query`, {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json', 'X-Myra-Auth': 'myra-local-dev-2026' },
+          headers: { ...MYRA_AUTH_HEADERS, 'Content-Type': 'application/json' },
           body: JSON.stringify({ 
             db: targetDb, 
             query: query, 

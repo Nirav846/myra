@@ -30,6 +30,7 @@ Thumbs.db
 *.pid
 .env
 .env.*
+!.env.example
 
 # Backup payloads: large, regenerable, and may contain market data.
 # The manifest under backups/ stays tracked as the audit record.

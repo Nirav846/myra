@@ -14,8 +14,13 @@ import signal
 import sys
 import threading
 import time
+from dotenv import load_dotenv
 
 from myra_web.access_log_filter import install_access_log_filter
+
+# NOTE: start via run_fastapi.py (loads .env). Direct uvicorn invocation
+# requires MYRA_API_SECRET to be set in the shell.
+load_dotenv()
 
 
 def _signal_pipeline_shutdown_on_exit(server: "uvicorn.Server") -> None:

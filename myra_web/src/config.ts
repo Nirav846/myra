@@ -51,4 +51,4 @@ export const API_BASE = configuredBase ?? '/api';
  */
 export const API_ROOT = configuredBase ? configuredBase.replace(/\/api\/?$/, '') : '';
 
-export const MYRA_AUTH_HEADERS = { 'X-Myra-Auth': 'myra-local-dev-2026' };
+export const MYRA_AUTH_HEADERS = { 'X-Myra-Auth': import.meta.env.VITE_MYRA_AUTH ?? '' };

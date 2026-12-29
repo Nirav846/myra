@@ -7,7 +7,13 @@ import os
 
 from fastapi import Header, HTTPException
 
-MYRA_API_SECRET = os.environ.get("MYRA_API_SECRET", "myra-local-dev-2026")
+MYRA_API_SECRET = os.environ.get("MYRA_API_SECRET")
+
+if not MYRA_API_SECRET:
+    raise RuntimeError(
+        "MYRA_API_SECRET env var must be set. Copy .env.example to "
+        ".env or set it in your shell before starting the server."
+    )
 
 
 async def verify_myra_auth(x_myra_auth: str = Header(None)):

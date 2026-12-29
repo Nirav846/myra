@@ -1,4 +1,4 @@
-import { API_BASE } from '../config';
+import { API_BASE, MYRA_AUTH_HEADERS } from '../config';
 
 let mcapMap: Map<string, number> | null = null;
 
@@ -24,7 +24,7 @@ export async function fetchMarketCapMap(): Promise<Map<string, number>> {
     const apiUrl = getApiUrl();
     const res = await fetch(`${apiUrl}/query`, {
         method: 'POST',
-        headers: { 'Content-Type': 'application/json', 'X-Myra-Auth': 'myra-local-dev-2026' },
+        headers: { ...MYRA_AUTH_HEADERS, 'Content-Type': 'application/json' },
         body: JSON.stringify({
             db: '_val_conn',
             query: 'SELECT symbol, market_cap AS market_cap FROM fundamentals WHERE market_cap IS NOT NULL AND market_cap > 0',
@@ -55,7 +55,7 @@ export async function fetchFreeFloatMcapMap(): Promise<Map<string, number>> {
         const apiUrl = getApiUrl();
         const res = await fetch(`${apiUrl}/query`, {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json', 'X-Myra-Auth': 'myra-local-dev-2026' },
+            headers: { ...MYRA_AUTH_HEADERS, 'Content-Type': 'application/json' },
             body: JSON.stringify({
                 db: '_val_conn',
                 query: `
