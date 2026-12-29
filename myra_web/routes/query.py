@@ -3,17 +3,17 @@ MYRA Query Router.
 
 Extracted from myra_fastapi_server.py (Phase 8 of monolith refactor).
 
-POST /api/query — hardened arbitrary SQL executor with auth protection.
-Safety rules preserved verbatim: SELECT * rejection on wide tables,
-auto-appended LIMIT 5000 for read queries, 10 MB response guard.
+POST /api/query — hardened read-only SQL executor with auth protection.
+Defense-in-depth: SQLite URI mode=ro + set_authorizer allowlist (SELECT-only,
+no writes/ATTACH/VACUUM/PRAGMA/DDL) + 10 MB response guard.
 """
 
 import asyncio
 import json
 import logging
 import os
-import re
 import sqlite3
+from pathlib import Path
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -26,6 +26,15 @@ logger = logging.getLogger(__name__)
 
 router = APIRouter(prefix="/api", tags=["query"])
 
+_ALLOWED_AUTHORIZER_ACTIONS = frozenset(
+    {
+        sqlite3.SQLITE_SELECT,
+        sqlite3.SQLITE_READ,
+        sqlite3.SQLITE_FUNCTION,
+        sqlite3.SQLITE_RECURSIVE,
+    }
+)
+
 
 class QueryRequest(BaseModel):
     db: str
@@ -33,26 +42,46 @@ class QueryRequest(BaseModel):
     params: list = []
 
 
+class _QueryRejectedError(sqlite3.DatabaseError):
+    """Authorizer denial surfaced as sqlite3.DatabaseError with policy detail."""
+
+
 def _run_query(db_path: str, query: str, params: list):
-    """Execute a SQL query synchronously. Called via asyncio.to_thread."""
-    conn = sqlite3.connect(db_path)
+    """Execute a read-only SQL query synchronously. Called via asyncio.to_thread."""
+    uri = Path(db_path).resolve().as_uri() + "?mode=ro"
+    conn = sqlite3.connect(uri, uri=True)
     conn.row_factory = sqlite3.Row
+
+    policy_denied = False
+
+    def _authorizer(action, arg1, arg2, dbname, source):
+        nonlocal policy_denied
+        if action in _ALLOWED_AUTHORIZER_ACTIONS:
+            return sqlite3.SQLITE_OK
+        policy_denied = True
+        return sqlite3.SQLITE_DENY
+
+    conn.set_authorizer(_authorizer)
     try:
         cursor = conn.execute(query, params)
-        try:
-            rows = [dict(row) for row in cursor.fetchall()]
-        except Exception:
-            rows = []
-
-        if (
-            not query.lstrip()
-            .upper()
-            .startswith(("SELECT", "PRAGMA", "WITH", "EXPLAIN"))
-        ):
-            conn.commit()
-
-        rowcount = cursor.rowcount
-        return rows, rowcount
+        # Fetch in batches and stop once past the route's 10 MB guard so an
+        # unbounded SELECT * cannot exhaust RAM before the 413 check runs.
+        # Results <= 10 MB are fetched in full; larger ones still exceed 10 MB
+        # at the route check and return the exact same 413 response.
+        rows = []
+        approx_bytes = 0
+        while approx_bytes <= 11 * 1024 * 1024:
+            batch = cursor.fetchmany(1000)
+            if not batch:
+                break
+            batch_rows = [dict(row) for row in batch]
+            rows.extend(batch_rows)
+            approx_bytes += len(json.dumps(batch_rows, default=str).encode("utf-8"))
+        return rows, cursor.rowcount
+    except sqlite3.Error:
+        if policy_denied:
+            raise _QueryRejectedError("query rejected by safety policy") from None
+        raise
     finally:
         conn.close()
 
@@ -76,34 +105,17 @@ async def execute_query(req: QueryRequest, _=Depends(verify_myra_auth)):
     if not db_file:
         raise HTTPException(status_code=400, detail=f"Unknown database: {req.db}")
 
-    sql = req.query
-
-    # --- Reject SELECT * on wide tables (technical_data, fundamentals) ---
-    # Must happen BEFORE the DB existence check so the query is rejected
-    # regardless of whether the database file exists on this machine.
-    if canonical_key in ("technical", "valuation"):
-        if re.search(r"^\s*select\s+\*", sql, re.IGNORECASE | re.MULTILINE):
-            raise HTTPException(
-                status_code=400,
-                detail="SELECT * is not allowed on wide tables (technical_data, fundamentals). "
-                "List columns explicitly or add a LIMIT.",
-            )
-
     db_path = os.path.join(DB_DIR, db_file)
     if not os.path.exists(db_path):
         raise HTTPException(
             status_code=400, detail=f"Database file not found: {db_file}"
         )
 
-    # --- Enforce LIMIT cap for read queries ---
-    _read_prefixes = ("SELECT", "PRAGMA", "WITH", "EXPLAIN")
-    if sql.lstrip().upper().startswith(_read_prefixes):
-        if not re.search(r"\bLIMIT\s+\d", sql, re.IGNORECASE):
-            sql = sql.rstrip().rstrip(";") + " LIMIT 5000"
-
     try:
         # --- Offload blocking sqlite3 work to a thread ---
-        rows, rowcount = await asyncio.to_thread(_run_query, db_path, sql, req.params)
+        rows, rowcount = await asyncio.to_thread(
+            _run_query, db_path, req.query, req.params
+        )
 
         # --- Response-size guard ---
         payload = json.dumps({"data": rows, "rows_affected": rowcount})
@@ -116,6 +128,8 @@ async def execute_query(req: QueryRequest, _=Depends(verify_myra_auth)):
         return {"data": rows, "rows_affected": rowcount}
     except HTTPException:
         raise
-    except sqlite3.Error as e:
+    except _QueryRejectedError:
+        raise HTTPException(status_code=400, detail="query rejected by safety policy")
+    except sqlite3.Error:
         logger.exception("SQL query failed")
         raise HTTPException(status_code=400, detail="Query execution failed")
