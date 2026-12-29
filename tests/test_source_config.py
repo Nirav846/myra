@@ -37,7 +37,7 @@ def writable_meta_db(fixture_db_dir, tmp_path, monkeypatch):
 # --------------------------------------------------------------------------- #
 # Catalogue defaults
 # --------------------------------------------------------------------------- #
-def test_defaults_all_enabled():
+def test_defaults_all_enabled(fixture_db_dir):
     sources = sc.list_sources()
     assert [s["name"] for s in sources] == [
         "screener_in",

@@ -126,7 +126,9 @@ def test_derive_free_float_rejects_out_of_range():
 # --------------------------------------------------------------------------- #
 # resolution
 # --------------------------------------------------------------------------- #
-def test_resolve_symbol_provenance_and_derivation(monkeypatch, tmp_path):
+def test_resolve_symbol_provenance_and_derivation(
+    monkeypatch, tmp_path, fixture_db_dir
+):
     _patch_sources(
         monkeypatch,
         yf=lambda s: {es.MCAP: 100.0, es.SHARES: 10.0},
